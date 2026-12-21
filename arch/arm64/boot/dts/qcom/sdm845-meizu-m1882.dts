@@ -459,7 +459,7 @@
 };
 
 &gpu_zap_shader {
-	firmware-name = "qcom/sdm845/a630_zap.mbn";
+	firmware-name = "qcom/sdm845/a630_zap.mdt";
 };
 
 &i2c10 {
@@ -901,7 +901,7 @@
 &dispcc { status = "okay"; };
 &mdss_dsi1 { status = "disabled"; };
 &mdss_dsi1_phy { status = "disabled"; };
-&gpu { status = "disabled"; };
+&gpu { status = "okay"; };
 &mss_pil { status = "disabled"; };
 &cdsp_pas { status = "disabled"; };
 &slpi_pas { status = "disabled"; };
