@@ -13,6 +13,8 @@
 #include "pm8998.dtsi"
 #include "pmi8998.dtsi"
 
+/delete-node/ &rmtfs_mem;
+
 / {
 	model = "Meizu 16th (7.1-dev reproduction)";
 	compatible = "qcom,sdm845-mtp", "qcom,sdm845";
@@ -23,6 +25,24 @@
 	};
 
 	reserved-memory {
+		/* Complete the firmware carveout up to the QSEE region. */
+		removed-region@88f00000 {
+			reg = <0 0x88f00000 0 0x1c00000>;
+			no-map;
+		};
+
+		/* Allocate 2 MiB plus guard pages in low RAM, outside the carveout. */
+		rmtfs_mem: rmtfs {
+			compatible = "qcom,rmtfs-mem";
+			size = <0 0x202000>;
+			alignment = <0 0x100000>;
+			alloc-ranges = <0 0xc0000000 0 0x38000000>;
+			no-map;
+			qcom,use-guard-pages;
+			qcom,client-id = <1>;
+			qcom,vmid = <QCOM_SCM_VMID_MSS_MSA>;
+		};
+
 		linux,cma {
 			compatible = "shared-dma-pool";
 			alloc-ranges = <0 0x00000000 0 0xffffffff>;
