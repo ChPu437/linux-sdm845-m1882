@@ -854,12 +854,51 @@
 	};
 };
 
-/* m518 bringup: per SDM845 mainlining guide */
+/* Keep CX available while GCC probes USB and the interconnect fabric. */
 &gcc {
 	power-domains = <&rpmhpd SDM845_CX>;
 	required-opps = <&rpmhpd_opp_low_svs>;
 };
 
+/ {
+	battery: battery {
+		compatible = "simple-battery";
+		charge-full-design-microamp-hours = <3010000>;
+		voltage-min-design-microvolt = <3100000>;
+		voltage-max-design-microvolt = <4400000>;
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+		pinctrl-names = "default";
+		pinctrl-0 = <&volume_up_gpio>;
+
+		volume-up {
+			label = "Volume up";
+			gpios = <&pm8998_gpios 6 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_VOLUMEUP>;
+			wakeup-source;
+			debounce-interval = <15>;
+		};
+	};
+};
+
+/* Telemetry only: charger control remains disabled for this first probe. */
+&pmi8998_fg {
+	monitored-battery = <&battery>;
+	status = "okay";
+};
+
+&pm8998_gpios {
+	volume_up_gpio: volume-up-gpio-state {
+		pins = "gpio6";
+		function = "normal";
+		input-enable;
+		bias-pull-up;
+	};
+};
+
+/* m518 bringup: per SDM845 mainlining guide */
 &mdss { status = "disabled"; };
 &mdss_mdp { status = "disabled"; };
 &mdss_dsi0 { status = "disabled"; };
