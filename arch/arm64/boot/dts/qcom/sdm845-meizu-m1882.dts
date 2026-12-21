@@ -481,40 +481,26 @@
 	status = "okay";
 	vdda-supply = <&vdda_mipi_dsi0_1p2>;
 
-	qcom,dual-dsi-mode;
-	qcom,master-dsi;
-
 	panel@0 {
-		compatible = "truly,nt35597-2K-display";
+		compatible = "samsung,sofef00-ams601nt22";
 		reg = <0>;
-		vdda-supply = <&vreg_l14a_1p88>;
+		status = "okay";
 
-		reset-gpios = <&tlmm 6 GPIO_ACTIVE_LOW>;
-		mode-gpios = <&tlmm 52 GPIO_ACTIVE_HIGH>;
+		vddio-supply = <&panel_vddio>;
+		vdd-supply = <&panel_vdd>;
+		reset-gpios = <&pm8998_gpios 8 GPIO_ACTIVE_LOW>;
+		te-gpios = <&tlmm 10 GPIO_ACTIVE_HIGH>;
 
-		ports {
-			#address-cells = <1>;
-			#size-cells = <0>;
-
-			port@0 {
-				reg = <0>;
-				truly_in_0: endpoint {
-					remote-endpoint = <&mdss_dsi0_out>;
-				};
-			};
-
-			port@1 {
-				reg = <1>;
-				truly_in_1: endpoint {
-					remote-endpoint = <&mdss_dsi1_out>;
-				};
+		port {
+			m1882_panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
 			};
 		};
 	};
 };
 
 &mdss_dsi0_out {
-	remote-endpoint = <&truly_in_0>;
+	remote-endpoint = <&m1882_panel_in>;
 	data-lanes = <0 1 2 3>;
 };
 
@@ -524,24 +510,11 @@
 };
 
 &mdss_dsi1 {
-	status = "okay";
-	vdda-supply = <&vdda_mipi_dsi1_1p2>;
-
-	qcom,dual-dsi-mode;
-
-	/* DSI1 is slave, so use DSI0 clocks */
-	assigned-clock-parents = <&mdss_dsi0_phy DSI_BYTE_PLL_CLK>,
-				 <&mdss_dsi0_phy DSI_PIXEL_PLL_CLK>;
-};
-
-&mdss_dsi1_out {
-	remote-endpoint = <&truly_in_1>;
-	data-lanes = <0 1 2 3>;
+	status = "disabled";
 };
 
 &mdss_dsi1_phy {
-	status = "okay";
-	vdds-supply = <&vdda_mipi_dsi1_pll>;
+	status = "disabled";
 };
 
 &mss_pil {
@@ -868,6 +841,31 @@
 		voltage-max-design-microvolt = <4400000>;
 	};
 
+	/*
+	 * The stock M1882 panel uses 1.8 V VDDIO (GPIO51) and 3.0 V VDD
+	 * (GPIO26). These rails are only consumed by the DSI panel.
+	 */
+	panel_vddio: regulator-panel-vddio {
+		compatible = "regulator-fixed";
+		regulator-name = "panel_vddio";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		gpio = <&tlmm 51 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		startup-delay-us = <1000>;
+		status = "okay";
+	};
+
+	panel_vdd: regulator-panel-vdd {
+		compatible = "regulator-fixed";
+		regulator-name = "panel_vdd";
+		regulator-min-microvolt = <3000000>;
+		regulator-max-microvolt = <3000000>;
+		gpio = <&tlmm 26 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		status = "okay";
+	};
+
 	gpio-keys {
 		compatible = "gpio-keys";
 		pinctrl-names = "default";
@@ -898,15 +896,12 @@
 	};
 };
 
-/* m518 bringup: per SDM845 mainlining guide */
-&mdss { status = "disabled"; };
-&mdss_mdp { status = "disabled"; };
-&mdss_dsi0 { status = "disabled"; };
-&mdss_dsi0_phy { status = "disabled"; };
+/* M1882 display probe: only the primary DSI path is enabled. */
+&mdss_mdp { status = "okay"; };
+&dispcc { status = "okay"; };
 &mdss_dsi1 { status = "disabled"; };
 &mdss_dsi1_phy { status = "disabled"; };
 &gpu { status = "disabled"; };
-&dispcc { status = "disabled"; };
 &mss_pil { status = "disabled"; };
 &cdsp_pas { status = "disabled"; };
 &slpi_pas { status = "disabled"; };
