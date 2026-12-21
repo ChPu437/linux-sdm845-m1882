@@ -4708,7 +4708,6 @@ static void ath10k_mac_op_tx(struct ieee80211_hw *hw,
 	is_htt = (txpath == ATH10K_MAC_TX_HTT ||
 		  txpath == ATH10K_MAC_TX_HTT_MGMT);
 	is_mgmt = (txpath == ATH10K_MAC_TX_HTT_MGMT);
-
 	if (is_htt) {
 		bool is_presp = false;
 
@@ -6410,6 +6409,18 @@ static int ath10k_hw_scan(struct ieee80211_hw *hw,
 		goto exit;
 	}
 
+	/* WCN3990 firmware cannot scan channels that prohibit 20 MHz use. */
+	if (req->n_channels) {
+		for (i = 0; i < req->n_channels; i++)
+			if (!(req->channels[i]->flags & IEEE80211_CHAN_NO_20MHZ))
+				break;
+
+		if (i == req->n_channels) {
+			ret = -EINVAL;
+			goto exit;
+		}
+	}
+
 	spin_lock_bh(&ar->data_lock);
 	switch (ar->scan.state) {
 	case ATH10K_SCAN_IDLE:
@@ -6463,9 +6474,13 @@ static int ath10k_hw_scan(struct ieee80211_hw *hw,
 	}
 
 	if (req->n_channels) {
-		arg->n_channels = req->n_channels;
-		for (i = 0; i < arg->n_channels; i++)
-			arg->channels[i] = req->channels[i]->center_freq;
+		for (i = 0; i < req->n_channels; i++) {
+			if (req->channels[i]->flags & IEEE80211_CHAN_NO_20MHZ)
+				continue;
+
+			arg->channels[arg->n_channels++] =
+				req->channels[i]->center_freq;
+		}
 	}
 
 	/* if duration is set, default dwell times will be overwritten */
@@ -6662,7 +6677,6 @@ static int ath10k_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
 			    arvif->vdev_id, peer_addr, ret);
 		goto exit;
 	}
-
 	/* mac80211 sets static WEP keys as groupwise while firmware requires
 	 * them to be installed twice as both pairwise and groupwise.
 	 */
