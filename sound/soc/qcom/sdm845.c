@@ -4,11 +4,13 @@
  */
 
 #include <dt-bindings/sound/qcom,q6afe.h>
+#include <linux/interrupt.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <sound/core.h>
 #include <sound/pcm.h>
 #include <sound/pcm_params.h>
+#include <sound/cs35l41.h>
 #include <sound/jack.h>
 #include <sound/soc.h>
 #include <linux/soundwire/sdw.h>
@@ -334,6 +336,7 @@ static int sdm845_snd_startup(struct snd_pcm_substream *substream)
 	struct sdm845_snd_data *data = snd_soc_card_get_drvdata(card);
 	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 	struct snd_soc_dai *codec_dai = snd_soc_rtd_to_codec(rtd, 0);
+	unsigned int cs35l41_slot = 0;
 	int j;
 	int ret;
 
@@ -370,7 +373,45 @@ static int sdm845_snd_startup(struct snd_pcm_substream *substream)
 			Q6AFE_LPASS_CLK_ID_QUAD_MI2S_IBIT,
 			MI2S_BCLK_RATE, SNDRV_PCM_STREAM_PLAYBACK);
 		snd_soc_dai_set_fmt(cpu_dai, fmt);
-		snd_soc_dai_set_fmt(codec_dai, codec_dai_fmt);
+
+		for_each_rtd_codec_dais(rtd, j, codec_dai) {
+			ret = snd_soc_dai_set_fmt(codec_dai, codec_dai_fmt);
+			if (ret < 0) {
+				dev_err(rtd->dev, "Failed to set QUAT MI2S codec format: %d\n",
+					ret);
+				return ret;
+			}
+
+			if (strcmp(codec_dai->name, "cs35l41-pcm"))
+				continue;
+
+			ret = snd_soc_component_set_sysclk(codec_dai->component,
+					CS35L41_CLKID_SCLK, 0, MI2S_BCLK_RATE,
+					SND_SOC_CLOCK_IN);
+			if (ret < 0) {
+				dev_err(codec_dai->dev,
+					"Failed to set CS35L41 component sysclk: %d\n", ret);
+				return ret;
+			}
+
+			ret = snd_soc_dai_set_sysclk(codec_dai, CS35L41_CLKID_SCLK,
+					MI2S_BCLK_RATE, SND_SOC_CLOCK_IN);
+			if (ret < 0) {
+				dev_err(codec_dai->dev,
+					"Failed to set CS35L41 DAI sysclk: %d\n", ret);
+				return ret;
+			}
+
+			ret = snd_soc_dai_set_channel_map(codec_dai, 0, NULL, 1,
+					&cs35l41_slot);
+			if (ret < 0) {
+				dev_err(codec_dai->dev,
+					"Failed to set CS35L41 channel map: %d\n", ret);
+				return ret;
+			}
+
+			cs35l41_slot++;
+		}
 		break;
 
 	case QUATERNARY_TDM_RX_0:
