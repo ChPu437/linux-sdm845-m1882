@@ -79,7 +79,7 @@
 #define SWRM_CMD_FIFO_FLUSH					0x1
 #define SWRM_V1_3_CMD_FIFO_STATUS				0x30C
 #define SWRM_V2_0_CMD_FIFO_STATUS				0x5050
-#define SWRM_RD_CMD_FIFO_CNT_MASK				GENMASK(20, 16)
+#define SWRM_RD_CMD_FIFO_CNT_MASK				GENMASK(26, 22)
 #define SWRM_WR_CMD_FIFO_CNT_MASK				GENMASK(12, 8)
 #define SWRM_CMD_FIFO_CFG_ADDR					0x314
 #define SWRM_CONTINUE_EXEC_ON_CMD_IGNORE			BIT(31)
@@ -93,6 +93,7 @@
 #define SWRM_MCP_FRAME_CTRL_BANK_ADDR(m)		(0x101C + 0x40 * (m))
 #define SWRM_MCP_FRAME_CTRL_BANK_COL_CTRL_BMSK			GENMASK(2, 0)
 #define SWRM_MCP_FRAME_CTRL_BANK_ROW_CTRL_BMSK			GENMASK(7, 3)
+#define SWRM_MCP_FRAME_CTRL_BANK_SSP_PERIOD_BMSK		GENMASK(23, 16)
 #define SWRM_MCP_BUS_CTRL					0x1044
 #define SWRM_MCP_BUS_CLK_START					BIT(1)
 #define SWRM_MCP_CFG_ADDR					0x1048
@@ -253,7 +254,8 @@ static const unsigned int swrm_v1_3_reg_layout[] = {
 
 static const struct qcom_swrm_data swrm_v1_3_data = {
 	.default_rows = 48,
-	.default_cols = 16,
+	/* WCD9340's v1.3 controller uses two columns. */
+	.default_cols = 2,
 	.max_reg = SWR_V1_3_MSTR_MAX_REG_ADDR,
 	.reg_layout = swrm_v1_3_reg_layout,
 };
@@ -884,7 +886,9 @@ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
 	/* Clear Rows and Cols */
 	val = FIELD_PREP(SWRM_MCP_FRAME_CTRL_BANK_ROW_CTRL_BMSK, ctrl->rows_index);
 	val |= FIELD_PREP(SWRM_MCP_FRAME_CTRL_BANK_COL_CTRL_BMSK, ctrl->cols_index);
-
+	/* WCD9340's v1.3 controller requires a one-frame SSP period. */
+	if (ctrl->version == SWRM_VERSION_1_3_0)
+		val |= FIELD_PREP(SWRM_MCP_FRAME_CTRL_BANK_SSP_PERIOD_BMSK, 1);
 	reset_control_reset(ctrl->audio_cgcr);
 
 	ctrl->reg_write(ctrl, SWRM_MCP_FRAME_CTRL_BANK_ADDR(0), val);
@@ -903,7 +907,9 @@ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
 	u32p_replace_bits(&val, SWRM_DEF_CMD_NO_PINGS, SWRM_MCP_CFG_MAX_NUM_OF_CMD_NO_PINGS_BMSK);
 	ctrl->reg_write(ctrl, SWRM_MCP_CFG_ADDR, val);
 
-	if (ctrl->version == SWRM_VERSION_1_7_0) {
+	if (ctrl->version == SWRM_VERSION_1_3_0) {
+		/* The WCD9340 clock gate starts the v1.3 controller clock. */
+	} else if (ctrl->version == SWRM_VERSION_1_7_0) {
 		ctrl->reg_write(ctrl, SWRM_LINK_MANAGER_EE, SWRM_EE_CPU);
 		ctrl->reg_write(ctrl, SWRM_MCP_BUS_CTRL,
 				SWRM_MCP_BUS_CLK_START << SWRM_EE_CPU);
@@ -922,11 +928,13 @@ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
 				SWRM_CONTINUE_EXEC_ON_CMD_IGNORE);
 	} else {
 		ctrl->reg_write(ctrl, SWRM_CMD_FIFO_CFG_ADDR,
+				ctrl->version == SWRM_VERSION_1_3_0 ? 3 :
 				SWRM_RD_WR_CMD_RETRIES);
 	}
 
-	/* COMP Enable */
-	ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR, SWRM_COMP_CFG_ENABLE_MSK);
+	/* WCD9340 v1.3 requires pulse mode before the component is enabled. */
+	if (ctrl->version != SWRM_VERSION_1_3_0)
+		ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR, SWRM_COMP_CFG_ENABLE_MSK);
 
 	/* Set IRQ to PULSE */
 	ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR,
