@@ -8,6 +8,7 @@
 /dts-v1/;
 
 #include <dt-bindings/regulator/qcom,rpmh-regulator.h>
+#include <dt-bindings/interrupt-controller/irq.h>
 #include "sdm845.dtsi"
 #include "pm8998.dtsi"
 #include "pmi8998.dtsi"
@@ -454,6 +455,10 @@
 			   <GCC_LPASS_SWAY_CLK>;
 };
 
+&gpi_dma0 {
+	status = "okay";
+};
+
 &gpu {
 	status = "okay";
 };
@@ -465,6 +470,28 @@
 &i2c10 {
 	status = "okay";
 	clock-frequency = <400000>;
+};
+
+&i2c5 {
+	status = "okay";
+	clock-frequency = <400000>;
+
+	touchscreen@49 {
+		compatible = "st,stmfts5";
+		reg = <0x49>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&touchscreen_irq>, <&touchscreen_reset>;
+		interrupts-extended = <&tlmm 125 IRQ_TYPE_LEVEL_LOW>;
+		reset-gpios = <&tlmm 126 GPIO_ACTIVE_LOW>;
+
+		avdd-supply = <&vreg_l28a_3p0>;
+		vdd-supply = <&vreg_l14a_1p88>;
+		wakeup-source;
+
+		touchscreen-size-x = <1080>;
+		touchscreen-size-y = <2160>;
+	};
 };
 
 &ipa {
@@ -635,23 +662,34 @@
 	status = "okay";
 };
 
+&qupv3_id_0 {
+	status = "okay";
+};
+
 &qupv3_id_1 {
 	status = "okay";
 };
 
 &sdhc_2 {
-	status = "okay";
-
-	pinctrl-names = "default";
-	pinctrl-0 = <&sdc2_clk &sdc2_cmd &sdc2_data &sd_card_det_n>;
-
-	vmmc-supply = <&vreg_l21a_2p95>;
-	vqmmc-supply = <&vddpx_2>;
-
-	cd-gpios = <&tlmm 126 GPIO_ACTIVE_LOW>;
+	/* M1882 has no secondary SD slot; GPIO126 is the touchscreen reset line. */
+	status = "disabled";
 };
 
 &tlmm {
+	touchscreen_irq: touchscreen-irq-state {
+		pins = "gpio125";
+		function = "gpio";
+		bias-pull-up;
+	};
+
+	touchscreen_reset: touchscreen-reset-state {
+		pins = "gpio126";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-high;
+	};
+
 	pcie0_default_state: pcie0-default-state {
 		clkreq-pins {
 			pins = "gpio36";
