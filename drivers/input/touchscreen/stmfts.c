@@ -58,14 +58,14 @@
 
 /* events FTS5 */
 #define STMFTS5_EV_CONTROLLER_READY		0x03
-/* FTM5 event IDs (full byte, not masked) */
-#define STMFTS5_EV_MULTI_TOUCH_ENTER		0x13
-#define STMFTS5_EV_MULTI_TOUCH_MOTION		0x23
-#define STMFTS5_EV_MULTI_TOUCH_LEAVE		0x33
-#define STMFTS5_EV_STATUS_UPDATE		0x43
-#define STMFTS5_EV_USER_REPORT			0x53
-#define STMFTS5_EV_DEBUG			0xe3
-#define STMFTS5_EV_ERROR			0xf3
+/* FTM5 event types use the upper nibble; the lower one carries data. */
+#define STMFTS5_EV_MULTI_TOUCH_ENTER		0x10
+#define STMFTS5_EV_MULTI_TOUCH_MOTION		0x20
+#define STMFTS5_EV_MULTI_TOUCH_LEAVE		0x30
+#define STMFTS5_EV_STATUS_UPDATE		0x40
+#define STMFTS5_EV_USER_REPORT			0x50
+#define STMFTS5_EV_DEBUG			0xe0
+#define STMFTS5_EV_ERROR			0xf0
 
 /* multi touch related event masks */
 #define STMFTS_MASK_EVENT_ID			0x0f
@@ -73,6 +73,7 @@
 #define STMFTS_MASK_LEFT_EVENT			0x0f
 #define STMFTS_MASK_X_MSB			0x0f
 #define STMFTS_MASK_Y_LSB			0xf0
+#define STMFTS5_MASK_EVENT_ID			0xf0
 #define STMFTS5_MASK_TOUCH_TYPE			0x0f
 
 /* touch type classifications */
@@ -496,16 +497,20 @@ static void stmfts5_parse_events(struct stmfts_data *sdata)
 	for (int i = 0; i < STMFTS_STACK_DEPTH; i++) {
 		u8 *event = &sdata->data[i * STMFTS_EVENT_SIZE];
 
-		switch (event[0]) {
-		case STMFTS5_EV_CONTROLLER_READY:
+		if (event[0] == STMFTS5_EV_CONTROLLER_READY) {
 			complete(&sdata->cmd_done);
-			fallthrough;
+			continue;
+		}
 
+		switch (event[0] & STMFTS5_MASK_EVENT_ID) {
 		case STMFTS_EV_NO_EVENT:
+			return;
+
 		case STMFTS5_EV_STATUS_UPDATE:
 		case STMFTS5_EV_USER_REPORT:
 		case STMFTS5_EV_DEBUG:
-			return;
+			/* Non-contact events can precede queued touch reports. */
+			break;
 
 		case STMFTS5_EV_MULTI_TOUCH_ENTER:
 		case STMFTS5_EV_MULTI_TOUCH_MOTION:
