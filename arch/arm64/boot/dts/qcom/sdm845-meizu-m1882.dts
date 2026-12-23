@@ -70,6 +70,12 @@
 			pmsg-size = <0x100000>;
 			ecc-size = <16>;
 		};
+
+		/* The vendor PSN buffer occupies the first KiB after ramoops. */
+		psn-mem@a0100000 {
+			reg = <0 0xa0100000 0 0x1000>;
+			no-map;
+		};
 	};
 
 	chosen {
