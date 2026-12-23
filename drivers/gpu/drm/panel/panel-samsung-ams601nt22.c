@@ -123,13 +123,23 @@ static int ams601nt22_on(struct ams601nt22 *ctx)
 	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x02);
 	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xd5, 0x02, 0x00, 0x14, 0x14);
 	mipi_dsi_msleep(&dsi_ctx, 110);
+
+	return dsi_ctx.accum_err;
+}
+
+static int ams601nt22_enable(struct drm_panel *panel)
+{
+	struct ams601nt22 *ctx = to_ams601nt22(panel);
+	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
+
 	mipi_dsi_dcs_set_display_on_multi(&dsi_ctx);
 
 	return dsi_ctx.accum_err;
 }
 
-static int ams601nt22_off(struct ams601nt22 *ctx)
+static int ams601nt22_disable(struct drm_panel *panel)
 {
+	struct ams601nt22 *ctx = to_ams601nt22(panel);
 	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
 
 	mipi_dsi_dcs_set_display_off_multi(&dsi_ctx);
@@ -164,17 +174,11 @@ static int ams601nt22_prepare(struct drm_panel *panel)
 static int ams601nt22_unprepare(struct drm_panel *panel)
 {
 	struct ams601nt22 *ctx = to_ams601nt22(panel);
-	struct device *dev = &ctx->dsi->dev;
-	int ret;
-
-	ret = ams601nt22_off(ctx);
-	if (ret)
-		dev_err(dev, "Failed to un-initialize panel: %d\n", ret);
 
 	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
 	ams601nt22_power_off(ctx);
 
-	return ret;
+	return 0;
 }
 
 static const struct drm_display_mode ams601nt22_mode = {
@@ -200,6 +204,8 @@ static int ams601nt22_get_modes(struct drm_panel *panel,
 
 static const struct drm_panel_funcs ams601nt22_panel_funcs = {
 	.prepare = ams601nt22_prepare,
+	.enable = ams601nt22_enable,
+	.disable = ams601nt22_disable,
 	.unprepare = ams601nt22_unprepare,
 	.get_modes = ams601nt22_get_modes,
 };
@@ -211,7 +217,7 @@ static int ams601nt22_bl_update_status(struct backlight_device *bl)
 	u16 brightness = backlight_get_brightness(bl);
 	int ret;
 
-	if (!ctx->panel.prepared)
+	if (!ctx->panel.enabled)
 		return 0;
 
 	dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
