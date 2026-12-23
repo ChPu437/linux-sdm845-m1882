@@ -637,10 +637,10 @@ static int stmfts5_input_open(struct input_dev *dev)
 		return err;
 
 	mutex_lock(&sdata->mutex);
-	sdata->running = true;
+	err = stmfts5_set_scan_mode(sdata, 0xff);
+	sdata->running = !err;
 	mutex_unlock(&sdata->mutex);
 
-	err = stmfts5_set_scan_mode(sdata, 0xff);
 	if (err) {
 		pm_runtime_put_sync(&sdata->client->dev);
 		return err;
@@ -924,6 +924,23 @@ static int stmfts5_configure(struct stmfts_data *sdata)
 					    sizeof(event), event);
 	if (ret < 0)
 		return ret;
+
+	/*
+	 * System sleep resets the controller even if the input device stays
+	 * open. In that case neither runtime resume nor input open will run
+	 * again to enable controller interrupts and restart scanning.
+	 */
+	scoped_guard(mutex, &sdata->mutex) {
+		if (sdata->running) {
+			ret = sdata->ops->runtime_resume(sdata);
+			if (ret)
+				return ret;
+
+			ret = stmfts5_set_scan_mode(sdata, 0xff);
+			if (ret)
+				return ret;
+		}
+	}
 
 	enable_irq(sdata->client->irq);
 
